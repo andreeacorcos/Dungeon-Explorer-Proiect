@@ -9,7 +9,7 @@ Verifica:
   2. apar marcajele de spawn si apoi inamicii
   3. inamicii vin spre jucator si il lovesc (viata scade, invulnerabilitate)
   4. botul ii omoara; un Zombie moare din exact 2 lovituri de sabie
-  5. coin-uri: exact 1 la 3 inamici (shuffle bag), colectate in portofel
+  5. coin-uri: exact 1 la 3 inamici (shuffle bag), colectate in portofel si afisate in HUD
   6. ultimul inamic lasa cheia, iar cheia e colectata
   7. toate cele 3 valuri se termina
   8. la 0 vieti scena se reincarca
@@ -228,6 +228,8 @@ public static class AutoPlaytest
                 var weaponRenderer = player != null ? player.transform.Find("WeaponPivot/WeaponSprite")?.GetComponent<SpriteRenderer>() : null;
                 Check(weaponRenderer != null && weaponRenderer.sprite != null, "Arma are sprite vizibil");
                 Check(player != null && player.CurrentHealth == 5, "Player porneste cu 5 vieti");
+                var coinCounter = UnityEngine.Object.FindAnyObjectByType<CoinCounterUI>();
+                Check(coinCounter != null && coinCounter.DisplayedText == "x 0", "HUD-ul are contorul de coin-uri, pornit de la \"x 0\"");
                 SetPhase(Phase.WaitSpawn);
                 break;
             }
@@ -270,15 +272,22 @@ public static class AutoPlaytest
 
             case Phase.CollectKey:
             {
+                // Intai coin-urile ramase pe jos (se iau doar trecand pe langa ele), apoi cheia.
+                var leftoverCoin = UnityEngine.Object.FindAnyObjectByType<CoinPickup>();
                 var key = UnityEngine.Object.FindAnyObjectByType<KeyPickup>();
-                if (key != null) MoveTowards(player, key.transform.position);
-                if (keyCollected || PhaseTime > 15)
+                if (leftoverCoin != null) MoveTowards(player, leftoverCoin.transform.position);
+                else if (key != null) MoveTowards(player, key.transform.position);
+                if ((keyCollected && leftoverCoin == null) || PhaseTime > 20)
                 {
                     Check(keysSeen == 1, $"Ultimul inamic a lasat exact o cheie (gasite: {keysSeen})");
                     Check(keyCollected, "Cheia a fost colectata");
                     var wallet = player.GetComponent<PlayerWallet>();
                     Check(coinsSpawnedSeen == deaths / 3, $"Coin-uri: 1 la 3 inamici ({coinsSpawnedSeen} coin-uri la {deaths} inamici)");
                     Check(wallet.Coins == coinsSpawnedSeen, $"Toate coin-urile au fost colectate (portofel: {wallet.Coins})");
+                    var counter = UnityEngine.Object.FindAnyObjectByType<CoinCounterUI>();
+                    string shown = counter != null ? counter.DisplayedText : "(lipsa)";
+                    Check(counter != null && shown == "x " + wallet.Coins,
+                        $"Contorul de coin-uri din HUD arata valoarea corecta (\"{shown}\", asteptat \"x {wallet.Coins}\")");
                     bool allTwo = zombieHitsToKill.Count > 0 && zombieHitsToKill.TrueForAll(h => h == 2);
                     Check(allTwo, $"Zombie moare din exact 2 lovituri de sabie (observat: {string.Join(",", zombieHitsToKill)})");
                     SetPhase(Phase.DeathTest);

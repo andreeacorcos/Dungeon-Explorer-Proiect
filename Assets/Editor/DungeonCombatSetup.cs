@@ -12,15 +12,18 @@ Ce face (poate fi rulat de mai multe ori; asset-urile existente NU sunt suprascr
   5. prefab-urile: Enemy, Coin, Key, SpawnMarker
   6. Player prefab: tag Player, viata, portofel, arma legata de hitbox
   7. GameScene: obiectul "EnemySystems" (fabrica, valuri, drop-uri, HUD de debug)
+     si Canvas-ul "HUD" cu contorul de coin-uri (stanga-sus, sub health bar)
   8. Build Profiles: Main Menu (0) + GameScene (1), ca butonul Play din meniu sa mearga
 */
 using System.Collections.Generic;
 using System.IO;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
+using UnityEngine.UI;
 
 public static class DungeonCombatSetup
 {
@@ -105,7 +108,7 @@ public static class DungeonCombatSetup
 
         // 7. Scena + 8. Build Profiles
         SetupBuildScenes();
-        SetupGameScene(enemyPrefab, level1, coinPrefab, keyPrefab, markerPrefab);
+        SetupGameScene(enemyPrefab, level1, coinPrefab, keyPrefab, markerPrefab, coinSprite);
 
         AssetDatabase.SaveAssets();
         Debug.Log("[Setup Combat] Gata. Deschide GameScene si apasa Play.");
@@ -317,7 +320,7 @@ public static class DungeonCombatSetup
     // ---------------------------------------------------------------- scena si build
 
     private static void SetupGameScene(Enemy enemyPrefab, WaveData waves, GameObject coinPrefab,
-        GameObject keyPrefab, GameObject markerPrefab)
+        GameObject keyPrefab, GameObject markerPrefab, Sprite coinIcon)
     {
         Scene scene = EditorSceneManager.OpenScene(GameScenePath, OpenSceneMode.Single);
 
@@ -365,8 +368,90 @@ public static class DungeonCombatSetup
         hudSo.FindProperty("waveSpawner").objectReferenceValue = spawner;
         hudSo.ApplyModifiedPropertiesWithoutUndo();
 
+        SetupCoinCounter(scene, coinIcon);
+
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
+    }
+
+    // Canvas "HUD" (ecran) cu contorul de coin-uri in stanga-sus, sub locul health bar-ului.
+    private static void SetupCoinCounter(Scene scene, Sprite coinIcon)
+    {
+        GameObject hud = null;
+        foreach (GameObject rootObject in scene.GetRootGameObjects())
+            if (rootObject.name == "HUD") hud = rootObject;
+
+        if (hud == null)
+        {
+            hud = new GameObject("HUD", typeof(RectTransform));
+            var canvas = hud.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 10;
+            var scaler = hud.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+        }
+
+        Transform counterTransform = hud.transform.Find("CoinCounter");
+        GameObject counter;
+        TMP_Text label;
+        if (counterTransform == null)
+        {
+            counter = new GameObject("CoinCounter", typeof(RectTransform));
+            counter.transform.SetParent(hud.transform, false);
+            var rect = (RectTransform)counter.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(24f, -84f); // sub health bar
+            rect.sizeDelta = new Vector2(220f, 56f);
+
+            var icon = new GameObject("Icon", typeof(RectTransform));
+            icon.transform.SetParent(counter.transform, false);
+            var iconRect = (RectTransform)icon.transform;
+            iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(0f, 0.5f);
+            iconRect.anchoredPosition = Vector2.zero;
+            iconRect.sizeDelta = new Vector2(48f, 48f);
+            var image = icon.AddComponent<Image>();
+            image.sprite = coinIcon;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+
+            var text = new GameObject("Count", typeof(RectTransform));
+            text.transform.SetParent(counter.transform, false);
+            var textRect = (RectTransform)text.transform;
+            textRect.anchorMin = textRect.anchorMax = textRect.pivot = new Vector2(0f, 0.5f);
+            textRect.anchoredPosition = new Vector2(60f, 0f);
+            textRect.sizeDelta = new Vector2(160f, 56f);
+            var tmp = text.AddComponent<TextMeshProUGUI>();
+            tmp.text = "x 0";
+            tmp.fontSize = 40f;
+            tmp.color = Color.white;
+            tmp.alignment = TextAlignmentOptions.MidlineLeft;
+            tmp.raycastTarget = false;
+            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
+                "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+            var outline = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF - Outline.mat");
+            if (font != null) tmp.font = font;
+            if (outline != null) tmp.fontSharedMaterial = outline; // contur, ca sa se vada pe podea
+            label = tmp;
+
+            counter.AddComponent<CoinCounterUI>();
+        }
+        else
+        {
+            counter = counterTransform.gameObject;
+            label = counter.GetComponentInChildren<TMP_Text>();
+        }
+
+        CoinCounterUI ui = GetOrAdd<CoinCounterUI>(counter);
+        GameObject player = GameObject.Find("Player");
+        var so = new SerializedObject(ui);
+        so.FindProperty("label").objectReferenceValue = label;
+        so.FindProperty("popTarget").objectReferenceValue = counter.transform;
+        if (player != null)
+            so.FindProperty("wallet").objectReferenceValue = player.GetComponent<PlayerWallet>();
+        so.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static void SetupBuildScenes()

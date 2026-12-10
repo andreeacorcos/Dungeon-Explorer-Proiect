@@ -24,11 +24,10 @@ public class DebugHUD : MonoBehaviour
         }
 
         PlayerHealth player = PlayerHealth.Current;
-        PlayerWallet wallet = player != null ? player.GetComponent<PlayerWallet>() : null;
 
+        // Coin-urile au contorul lor in HUD (CoinCounterUI), deci nu le mai afisam aici.
         string text = "[DEBUG]\n";
         text += player != null ? $"Viata: {player.CurrentHealth}/{player.MaxHealth}\n" : "Viata: -\n";
-        text += $"Coins: {(wallet != null ? wallet.Coins : 0)}\n";
         if (waveSpawner != null)
         {
             text += waveSpawner.Finished
@@ -37,6 +36,7 @@ public class DebugHUD : MonoBehaviour
         }
         text += keyCollected ? "Cheie: DA" : "Cheie: nu";
 
-        GUI.Label(new Rect(12, 8, 400, 140), text, style);
+        // Coltul dreapta-sus: stanga-sus e rezervat pentru health bar si contorul de coin-uri.
+        GUI.Label(new Rect(Screen.width - 320, 8, 310, 120), text, style);
     }
 }
